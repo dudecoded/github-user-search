@@ -4,8 +4,8 @@ import { getGithubProfile } from "./services/githubApi";
 const formatNumber = (value = 0) => new Intl.NumberFormat("en", { notation: value > 9999 ? "compact" : "standard", maximumFractionDigits: 1 }).format(value);
 const dateLabel = (value) => value ? new Date(value).toLocaleDateString("en", { month: "short", year: "numeric" }) : "—";
 
-function Mark({ small = false }) {
-  return <span className={`brand-mark ${small ? "brand-mark-small" : ""}`} aria-hidden="true"><span /><span /><span /><span /></span>;
+function Mark() {
+  return <span className="brand-mark" aria-hidden="true"><span /><span /><span /><span /></span>;
 }
 
 function Icon({ name, size = 18 }) {
@@ -37,15 +37,11 @@ function App() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("updated");
+  const [language, setLanguage] = useState("all");
+  const [visibleRepos, setVisibleRepos] = useState(8);
   const [dark, setDark] = useState(true);
   const [recent, setRecent] = useState([]);
   const controller = useRef(null);
-
-  const repositories = useMemo(() => {
-    if (!result) return [];
-    const filtered = result.repositories.filter((repo) => !repo.fork && (repo.name + " " + (repo.description || "")).toLowerCase().includes(query.toLowerCase()));
-    return [...filtered].sort((a, b) => sort === "stars" ? b.stargazers_count - a.stargazers_count : sort === "name" ? a.name.localeCompare(b.name) : new Date(b.updated_at) - new Date(a.updated_at));
-  }, [result, query, sort]);
 
   async function searchUser(value = username) {
     const clean = value.trim().replace(/^@/, "");
@@ -61,6 +57,8 @@ function App() {
       setResult(data);
       setRecent((items) => [clean, ...items.filter((item) => item.toLowerCase() !== clean.toLowerCase())].slice(0, 5));
       setQuery("");
+      setLanguage("all");
+      setVisibleRepos(8);
     } catch (err) {
       if (err.name !== "AbortError") setError(err.message || "Unable to load this profile.");
     } finally {
@@ -73,9 +71,21 @@ function App() {
     if (!result?.repositories?.length) return [];
     const counts = {};
     result.repositories.forEach((repo) => { if (repo.language) counts[repo.language] = (counts[repo.language] || 0) + 1; });
-    return Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
   }, [result]);
   const languageTotal = languages.reduce((sum, item) => sum + item[1], 0);
+
+  const repositories = useMemo(() => {
+    if (!result) return [];
+    const filtered = result.repositories.filter((repo) => {
+      const matchesText = (repo.name + " " + (repo.description || "") + " " + (repo.topics || []).join(" ")).toLowerCase().includes(query.toLowerCase());
+      const matchesLanguage = language === "all" || repo.language === language;
+      return !repo.fork && matchesText && matchesLanguage;
+    });
+    return [...filtered].sort((a, b) => sort === "stars" ? b.stargazers_count - a.stargazers_count : sort === "name" ? a.name.localeCompare(b.name) : new Date(b.updated_at) - new Date(a.updated_at));
+  }, [result, query, sort, language]);
+
+  const totalStars = result?.repositories.reduce((sum, repo) => sum + repo.stargazers_count, 0) || 0;
 
   return (
     <div className={`app-shell ${dark ? "theme-dark" : "theme-light"}`}>
@@ -98,6 +108,7 @@ function App() {
             <button type="submit" disabled={loading}>{loading ? <><span className="spinner" /> Searching</> : <>Explore profile <Icon name="arrow" size={16} /></>}</button>
           </form>
           <div className="search-meta"><span><i className="tiny-green" /> No sign-in required</span><span>·</span><span>Public GitHub data</span><span>·</span><span>Free to explore</span></div>
+          {recent.length > 0 && <div className="recent-searches"><span>RECENT</span>{recent.map((name) => <button key={name} onClick={() => searchUser(name)} disabled={loading}>@{name}</button>)}</div>}
           {error && <div className="error-message" role="alert">{error}</div>}
           {!profile && !loading && <div className="try-row"><span>TRY A PROFILE</span>{["torvalds", "sindresorhus", "gaearon"].map((name) => <button key={name} onClick={() => searchUser(name)}>{name} <Icon name="arrow" size={11} /></button>)}</div>}
           {loading && <div className="loading-note"><span className="spinner" /> Fetching profile and repositories from GitHub…</div>}
@@ -111,17 +122,26 @@ function App() {
               <div className="profile-identity"><div className="profile-name-row"><h2>{profile.name || profile.login}</h2>{profile.site_admin && <span className="verified">GITHUB STAFF</span>}</div><a className="handle" href={profile.html_url} target="_blank" rel="noreferrer">@{profile.login} <Icon name="arrow" size={12} /></a><p className="bio">{profile.bio || "No bio added yet. The work speaks for itself."}</p><div className="profile-meta">{profile.company && <span>⌘ {profile.company}</span>}{profile.location && <span>⌖ {profile.location}</span>}{profile.blog && <a href={profile.blog.startsWith("http") ? profile.blog : `https://${profile.blog}`} target="_blank" rel="noreferrer"><Icon name="globe" size={13} /> Website</a>}<span><Icon name="calendar" size={13} /> Joined {dateLabel(profile.created_at)}</span></div></div>
               <a className="view-profile" href={profile.html_url} target="_blank" rel="noreferrer">View on GitHub <Icon name="arrow" size={14} /></a>
             </div>
-            <div className="stats-row"><Stat icon="repo" label="Public repos" value={profile.public_repos} /><Stat icon="users" label="Followers" value={profile.followers} /><Stat icon="users" label="Following" value={profile.following} /><Stat icon="star" label="Total stars" value={result.repositories.reduce((sum, repo) => sum + repo.stargazers_count, 0)} /></div>
+            <div className="stats-row"><Stat icon="repo" label="Public repos" value={profile.public_repos} /><Stat icon="users" label="Followers" value={profile.followers} /><Stat icon="users" label="Following" value={profile.following} /><Stat icon="star" label="Stars in loaded repos" value={totalStars} /></div>
           </div>
 
           <div className="insights-grid">
             <div className="content-panel repos-panel">
-              <div className="panel-heading"><div><span className="panel-index">01</span><h3>Repositories</h3></div><span className="count-pill">{repositories.length} shown</span></div>
-              <div className="repo-controls"><label className="repo-filter"><Icon name="search" size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filter repositories..." /></label><label className="sort-select"><Icon name="filter" size={15} /><select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort repositories"><option value="updated">Recently updated</option><option value="stars">Most stars</option><option value="name">Name A–Z</option></select></label></div>
-              <div className="repo-list">{repositories.slice(0, 8).map((repo) => <article className="repo-item" key={repo.id}><div className="repo-title-row"><a href={repo.html_url} target="_blank" rel="noreferrer">{repo.name} <Icon name="arrow" size={12} /></a>{repo.private && <span className="private-tag">PRIVATE</span>}</div><p>{repo.description || "No description provided."}</p><div className="repo-meta">{repo.language && <span><i className="language-dot" />{repo.language}</span>}<span><Icon name="star" size={13} /> {formatNumber(repo.stargazers_count)}</span><span><Icon name="code" size={13} /> {formatNumber(repo.forks_count)}</span><span>Updated {dateLabel(repo.updated_at)}</span></div></article>)}{repositories.length === 0 && <div className="empty-repos">No repositories match that filter.</div>}</div>
-              {repositories.length > 8 && <div className="repo-footnote">Showing 8 of {repositories.length} repositories · Sort or filter to explore</div>}
+              <div className="panel-heading"><div><span className="panel-index">01</span><h3>Repositories</h3></div><span className="count-pill">{repositories.length} matches</span></div>
+              <div className="repo-controls">
+                <label className="repo-filter"><Icon name="search" size={15} /><input value={query} onChange={(e) => { setQuery(e.target.value); setVisibleRepos(8); }} placeholder="Search name, description or topic..." /></label>
+                <label className="sort-select"><Icon name="filter" size={15} /><select value={sort} onChange={(e) => { setSort(e.target.value); setVisibleRepos(8); }} aria-label="Sort repositories"><option value="updated">Recently updated</option><option value="stars">Most stars</option><option value="name">Name A–Z</option></select></label>
+                <label className="language-select"><select value={language} onChange={(e) => { setLanguage(e.target.value); setVisibleRepos(8); }} aria-label="Filter by language"><option value="all">All languages</option>{languages.map(([name]) => <option key={name} value={name}>{name}</option>)}</select></label>
+              </div>
+              <div className="repo-list">{repositories.slice(0, visibleRepos).map((repo) => <article className="repo-item" key={repo.id}>
+                <div className="repo-title-row"><a href={repo.html_url} target="_blank" rel="noreferrer">{repo.name} <Icon name="arrow" size={12} /></a>{repo.archived && <span className="private-tag">ARCHIVED</span>}</div>
+                <p>{repo.description || "No description provided."}</p>
+                {repo.topics?.length > 0 && <div className="repo-topics">{repo.topics.slice(0, 4).map((topic) => <span key={topic}>{topic}</span>)}</div>}
+                <div className="repo-meta">{repo.language && <span><i className="language-dot" />{repo.language}</span>}<span><Icon name="star" size={13} /> {formatNumber(repo.stargazers_count)}</span><span><Icon name="code" size={13} /> {formatNumber(repo.forks_count)}</span><span>Updated {dateLabel(repo.updated_at)}</span>{repo.license?.spdx_id && <span>{repo.license.spdx_id}</span>}</div>
+              </article>)}{repositories.length === 0 && <div className="empty-repos"><strong>No repositories found</strong><span>Try another keyword or change the language filter.</span><button onClick={() => { setQuery(""); setLanguage("all"); }}>Clear filters</button></div>}</div>
+              <div className="repo-pagination">{repositories.length > 0 && <span>Showing {Math.min(visibleRepos, repositories.length)} of {repositories.length} matching repositories</span>}{visibleRepos < repositories.length && <button onClick={() => setVisibleRepos((count) => count + 8)}>Load 8 more <span>↓</span></button>}</div>
             </div>
-            <aside className="content-panel language-panel"><div className="panel-heading"><div><span className="panel-index">02</span><h3>Languages</h3></div><span className="count-pill">Top 5</span></div><p className="panel-subtitle">A snapshot of languages across public repositories.</p>{languages.length ? <><div className="language-bars">{languages.map(([language, count], index) => <div className="language-row" key={language}><div className="language-label"><span>{language}</span><span>{Math.round(count / languageTotal * 100)}%</span></div><div className="bar-track"><span style={{ width: `${count / languageTotal * 100}%` }} className={`bar-fill bar-${index}`} /></div></div>)}</div><div className="language-footnote">{result.repositories.length} public repositories scanned</div></> : <div className="empty-language">No language data available yet.</div>}<div className="insight-coming"><span className="spark">✳</span><div><strong>More insights are coming</strong><p>Repository recommendations, developer clusters, and activity patterns.</p></div><span className="soon-tag">SOON</span></div></aside>
+            <aside className="content-panel language-panel"><div className="panel-heading"><div><span className="panel-index">02</span><h3>Languages</h3></div><span className="count-pill">Top 5</span></div><p className="panel-subtitle">Share of repositories using each language. This counts repositories, not lines of code.</p>{languages.length ? <><div className="language-bars">{languages.slice(0, 5).map(([name, count], index) => <div className="language-row" key={name}><div className="language-label"><span>{name}</span><span>{Math.round(count / languageTotal * 100)}%</span></div><div className="bar-track"><span style={{ width: `${count / languageTotal * 100}%` }} className={`bar-fill bar-${index}`} /></div></div>)}</div><div className="language-footnote">{result.repositories.length} repositories returned by GitHub</div></> : <div className="empty-language">No language data available yet.</div>}<div className="insight-coming"><span className="spark">✳</span><div><strong>More insights are coming</strong><p>Repository recommendations, developer clusters, and activity patterns.</p></div><span className="soon-tag">SOON</span></div></aside>
           </div>
         </section>}
 
