@@ -30,7 +30,7 @@ function Icon({ name, size = 18 }) {
 function Button({ children, kind = "primary", ...props }) { return <button className={`button ${kind}`} {...props}>{children}</button>; }
 function Field({ label, ...props }) { return <label className="field"><span>{label}</span><input {...props}/></label>; }
 
-function Landing({ go, searchUser, busy }) {
+function Landing({ go, searchUser, busy, error }) {
   const [username,setUsername]=useState("");
   return <div className="landing">
     <header className="public-nav"><Logo/><nav><a href="#features">Platform</a><a href="#how">How it works</a><a href="#about">About</a></nav><div className="nav-actions"><button className="text-button" onClick={()=>go("login")}>Log in</button><Button onClick={()=>go("signup")}>Get started <Icon name="arrow" size={15}/></Button></div></header>
@@ -42,6 +42,7 @@ function Landing({ go, searchUser, busy }) {
         <form className="hero-search" onSubmit={e=>{e.preventDefault();searchUser(username);}}>
           <Icon name="github" size={20}/><input value={username} onChange={e=>setUsername(e.target.value)} placeholder="Search a GitHub username..." aria-label="GitHub username"/><Button disabled={busy}>{busy?"Searching…":"Explore profile"} <Icon name="arrow" size={15}/></Button>
         </form>
+        {error && <div className="form-message landing-error" role="alert">{error}</div>}
         <div className="trust-line"><span><Icon name="check" size={13}/> Public GitHub data</span><span><Icon name="check" size={13}/> No account needed to explore</span><span><Icon name="check" size={13}/> Built for developers</span></div>
         <div className="hero-visual"><div className="visual-top"><span><i/> LIVE PROFILE PREVIEW</span><span>GITSCOPE / 001</span></div><div className="visual-profile"><div className="avatar-placeholder">GS</div><div><b>Developer ecosystem</b><small>Repositories · Languages · Activity</small></div><span className="visual-badge">EXPLORER</span></div><div className="visual-stats"><div><small>PUBLIC REPOSITORIES</small><b>1,284</b><span>Across the community</span></div><div><small>LANGUAGES</small><b>24</b><span>Technologies explored</span></div><div><small>OPEN SOURCE</small><b>∞</b><span>Ideas to discover</span></div></div><div className="visual-bars"><span style={{width:"82%"}}/><span style={{width:"57%"}}/><span style={{width:"39%"}}/><span style={{width:"24%"}}/></div><div className="visual-caption">A clearer view of the work behind every profile.</div></div>
       </section>
@@ -99,6 +100,7 @@ function App() {
   function signOut(){setUser(null);setPage("home");}
   if(["login","signup","forgot"].includes(page))return <Auth mode={page} go={setPage} onAuth={demoAuth}/>;
   if(user){return <AppShell user={user} page={page} setPage={setPage} signOut={signOut}>{page==="overview"?<Overview profile={profile} repos={repos} searchUser={searchUser} setPage={setPage}/>:page==="explore"?<Explorer profile={profile} repos={repos} searchUser={searchUser} busy={busy} error={error}/>:page==="compare"?<Compare/>:<Settings user={user}/>}</AppShell>;}
-  return <Landing go={setPage} searchUser={searchUser} busy={busy}/>;
+  if(page==="explore") return <div className="public-explorer"><header className="public-nav"><Logo/><div className="nav-actions"><button className="text-button" onClick={()=>setPage("home")}>Home</button><button className="text-button" onClick={()=>setPage("login")}>Log in</button><Button onClick={()=>setPage("signup")}>Get started</Button></div></header><main><Explorer profile={profile} repos={repos} searchUser={searchUser} busy={busy} error={error}/></main></div>;
+  return <Landing go={setPage} searchUser={searchUser} busy={busy} error={error}/>;
 }
 export default App;
